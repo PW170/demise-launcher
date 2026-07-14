@@ -1,0 +1,17 @@
+# Demise Launcher - Git Ignore
+
+# Launcher config (user-specific paths)
+.launcher_config
+
+# Runtime artifacts
+logs/
+*.log
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# IDEs
+.idea/
+*.iml
+.vscode/
