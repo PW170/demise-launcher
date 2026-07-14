@@ -3,69 +3,117 @@ title Demise Launcher
 color 0B
 setlocal enabledelayedexpansion
 
+set "REPO_BASE=https://raw.githubusercontent.com/PW170/demise-launcher/master"
+set "RELEASE_URL=https://github.com/PW170/demise-launcher/releases/latest/download/demise-windows.jar"
+
+set "THIS_DIR=%~dp0"
+set "THIS_DIR=!THIS_DIR:~0,-1!"
+set "VER_DIR=!THIS_DIR!\versions\demise"
+set "ASSETS_DIR=!THIS_DIR!\assets"
+set "INDEXES_DIR=!ASSETS_DIR!\indexes"
+set "OBJECTS_DIR=!ASSETS_DIR!\objects"
+set "NATIVES_DIR=!VER_DIR!\natives-windows-x86_64"
+set "TEMPFILE=%TEMP%\demise_javaver.txt"
+
 echo ============================================
 echo          Demise Minecraft Launcher
 echo ============================================
 echo.
 
-:: Detect launcher directory
-set "THIS_DIR=%~dp0"
-set "THIS_DIR=!THIS_DIR:~0,-1!"
+:: Create required directories
+if not exist "!VER_DIR!" mkdir "!VER_DIR!"
+if not exist "!INDEXES_DIR!" mkdir "!INDEXES_DIR!"
+if not exist "!NATIVES_DIR!" mkdir "!NATIVES_DIR!"
 
-:: Configuration file for saved paths
-set "CFG_FILE=!THIS_DIR!\.launcher_config"
+goto :main_start
 
-:: Load saved config
-if exist "!CFG_FILE!" (
-    for /f "tokens=1,* delims==" %%a in ('type "!CFG_FILE!"') do (
-        if "%%a"=="GAME_DIR" set "GAME_DIR=%%b"
-    )
+:: ---------------------------------------------------------------
+:: Download helper: uses certutil (built into Windows)
+:: ---------------------------------------------------------------
+:download
+powershell -Command "& {param($u,$f) try{$w=New-Object Net.WebClient;$w.DownloadFile($u,$f);exit 0}catch{exit 1}}" -u "%~1" -f "%~2" >nul 2>&1
+if errorlevel 1 (
+    certutil -urlcache -split -f "%~1" "%~2" >nul 2>&1
 )
+exit /b
 
-:: If no saved path, try to detect or prompt
-if not defined GAME_DIR (
-    if exist "!THIS_DIR!\versions\demise\demise-windows.jar" (
-        set "GAME_DIR=!THIS_DIR!"
-    )
-)
+:main_start
 
-if not defined GAME_DIR (
-    echo [INFO] Could not find Demise client automatically.
-    echo.
-    set /p "GAME_DIR=Enter your game directory path (where versions/demise/ is): "
-    if "!GAME_DIR!"=="" (
-        echo [ERROR] No path entered.
+:: ---------------------------------------------------------------
+:: Step 1: Download demise.json if missing
+:: ---------------------------------------------------------------
+if not exist "!VER_DIR!\demise.json" (
+    echo [DL] Downloading demise.json...
+    call :download "!REPO_BASE!/versions/demise/demise.json" "!VER_DIR!\demise.json"
+    if not exist "!VER_DIR!\demise.json" (
+        echo [ERROR] Failed to download demise.json
         pause
         exit /b 1
     )
 )
 
-:: Normalize path (remove trailing backslash)
-if "!GAME_DIR:~-1!"=="\" set "GAME_DIR=!GAME_DIR:~0,-1!"
+:: ---------------------------------------------------------------
+:: Step 2: Download log4j2.xml if missing
+:: ---------------------------------------------------------------
+if not exist "!VER_DIR!\log4j2.xml" (
+    echo [DL] Downloading log4j2.xml...
+    call :download "!REPO_BASE!/versions/demise/log4j2.xml" "!VER_DIR!\log4j2.xml"
+)
 
-:: Save path
-call :save_config "!CFG_FILE!" "!GAME_DIR!"
+:: ---------------------------------------------------------------
+:: Step 3: Validate and download demise-windows.jar
+:: ---------------------------------------------------------------
+if exist "!VER_DIR!\demise-windows.jar" (
+    for %%f in ("!VER_DIR!\demise-windows.jar") do set "JAR_SIZE=%%~zf"
+    :: LFS pointer files are tiny (~130 bytes), real jar is ~380 MB
+    if !JAR_SIZE! LSS 1000000 (
+        echo [WARN] demise-windows.jar is too small (!JAR_SIZE! bytes) - likely a Git LFS pointer
+        del "!VER_DIR!\demise-windows.jar" 2>nul
+    )
+)
 
-set "VER_DIR=!GAME_DIR!\versions\demise"
-set "DEMISE_JAR=!VER_DIR!\demise-windows.jar"
-set "NATIVES_DIR=!VER_DIR!\natives-windows-x86_64"
-set "ASSETS_DIR=!GAME_DIR!\assets"
-set "LOG4J=!VER_DIR!\log4j2.xml"
-set "TEMPFILE=%TEMP%\demise_javaver.txt"
+if not exist "!VER_DIR!\demise-windows.jar" (
+    echo [DL] Downloading demise-windows.jar (363 MB)... This may take a while.
+    call :download "!RELEASE_URL!" "!VER_DIR!\demise-windows.jar"
+    if not exist "!VER_DIR!\demise-windows.jar" (
+        echo [ERROR] Failed to download demise-windows.jar
+        echo.
+        echo Make sure a release exists at:
+        echo   https://github.com/PW170/demise-launcher/releases
+        echo.
+        echo Upload the jar there, or manually place it in:
+        echo   !VER_DIR!
+        pause
+        exit /b 1
+    )
+    echo [OK] demise-windows.jar downloaded.
+)
 
+:: ---------------------------------------------------------------
+:: Step 4: Download asset index from Mojang if missing
+:: ---------------------------------------------------------------
+if not exist "!INDEXES_DIR!\1.8.json" (
+    echo [DL] Downloading asset index from Mojang...
+    set "ASSET_URL=https://launchermeta.mojang.com/v1/packages/f6ad102bcaa53b1a58358f16e376d548d44933ec/1.8.json"
+    call :download "!ASSET_URL!" "!INDEXES_DIR!\1.8.json"
+    if not exist "!INDEXES_DIR!\1.8.json" (
+        echo [WARN] Could not download asset index. Game may have missing textures.
+    )
+)
+
+:: ---------------------------------------------------------------
+:: Step 5: Find JDK 17
+:: ---------------------------------------------------------------
 set "FOUND_JAVA="
-
 echo [SCAN] Searching for JDK 17...
 
-:: Check common locations
-call :check_java "!GAME_DIR!\runtime\jre-legacy\windows-x64\jre-legacy"
+call :check_java "!VER_DIR!\runtime"
 call :check_java "%ProgramFiles%\Eclipse Adoptium\jdk-17"
 call :check_java "%ProgramFiles%\Java\jdk-17"
 call :check_java "%ProgramFiles(x86)%\Eclipse Adoptium\jdk-17"
 call :check_java "%ProgramFiles(x86)%\Java\jdk-17"
 if defined FOUND_JAVA goto :found_java
 
-:: Check JAVA_HOME
 if defined JAVA_HOME (
     set "JH=!JAVA_HOME!"
     if "!JH:~-1!"=="\" set "JH=!JH:~0,-1!"
@@ -73,12 +121,9 @@ if defined JAVA_HOME (
 )
 if defined FOUND_JAVA goto :found_java
 
-:: Search Program Files for versioned folders
 for %%r in (
-    "%ProgramFiles%\Eclipse Adoptium"
-    "%ProgramFiles%\Java"
-    "%ProgramFiles(x86)%\Eclipse Adoptium"
-    "%ProgramFiles(x86)%\Java"
+    "%ProgramFiles%\Eclipse Adoptium" "%ProgramFiles%\Java"
+    "%ProgramFiles(x86)%\Eclipse Adoptium" "%ProgramFiles(x86)%\Java"
 ) do (
     if exist "%%~r" (
         for /f "delims=" %%d in ('dir /b /ad "%%~r\jdk-17*" 2^>nul') do (
@@ -109,35 +154,26 @@ set "JAVA_EXE=!FOUND_JAVA!\bin\javaw.exe"
 echo [OK] Java: !FOUND_JAVA!
 echo.
 
-:: Verify Demise client exists
-if not exist "!DEMISE_JAR!" (
-    echo [ERROR] Demise client not found at !DEMISE_JAR!
-    echo.
-    echo Make sure the file exists in: !VER_DIR!
-    echo Or delete the config file and re-run to set a different path.
-    pause
-    exit /b 1
-)
-
-:: Prompt for username
+:: ---------------------------------------------------------------
+:: Step 6: Prompt for username and launch
+:: ---------------------------------------------------------------
 set "USERNAME=Player"
 set /p "USERNAME=Username (default: Player): "
 if "!USERNAME!"=="" set "USERNAME=Player"
 
-:: Launch game
 echo [LAUNCH] Starting Demise as: !USERNAME!
 echo.
 
-start "Demise" /D "!GAME_DIR!" "!JAVA_EXE!" ^
+start "Demise" /D "!THIS_DIR!" "!JAVA_EXE!" ^
     -Xmx4G ^
     -XX:HeapDumpPath=MojangTricksIntelDriversForPerformance_javaw.exe_minecraft.exe.heapdump ^
     -Djava.library.path="!NATIVES_DIR!" ^
-    -Dlog4j.configurationFile="!LOG4J!" ^
-    -cp "!DEMISE_JAR!" ^
+    -Dlog4j.configurationFile="!VER_DIR!\log4j2.xml" ^
+    -cp "!VER_DIR!\demise-windows.jar" ^
     net.minecraft.client.main.Main ^
     --username "!USERNAME!" ^
     --version demise ^
-    --gameDir "!GAME_DIR!" ^
+    --gameDir "!THIS_DIR!" ^
     --assetsDir "!ASSETS_DIR!" ^
     --assetIndex 1.8 ^
     --uuid "00000000-0000-0000-0000-000000000000" ^
@@ -150,12 +186,9 @@ echo [DONE] Game launching. Press any key to exit.
 pause >nul
 exit /b 0
 
-:save_config
-set "CFG=%~1"
-set "GD=%~2"
-> "%CFG%" echo GAME_DIR=%GD%
-exit /b
-
+:: ---------------------------------------------------------------
+:: Helper: check if path has JDK 17
+:: ---------------------------------------------------------------
 :check_java
 set "DIR=%~1"
 if not exist "!DIR!\bin\java.exe" exit /b

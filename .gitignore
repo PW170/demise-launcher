@@ -1,6 +1,4 @@
-# Demise Launcher - Git Ignore
-
-# Launcher config (user-specific paths)
+# Runtime config
 .launcher_config
 
 # Runtime artifacts

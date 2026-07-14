@@ -1,32 +1,48 @@
 # Demise Launcher
 
-A lightweight Windows batch launcher for the **Demise** Minecraft client.
+An independent launcher for the **Demise** Minecraft 1.8.9 client.
+
+## What it does
+
+- Auto-downloads `demise-windows.jar` from GitHub Releases on first run
+- Auto-downloads `demise.json` and `log4j2.xml` from the repository
+- Downloads the Minecraft asset index from Mojang
+- Detects JDK 17 on your system (or prompts for the path)
+- Launches the Demise client directly - no HMCL or other launcher needed
 
 ## Requirements
 
-- **Demise client** installed (version `demise-windows.jar` in `versions/demise/`)
 - **JDK 17** (Temurin/Adoptium recommended)
 
-## Usage
+## Quick Start
 
-1. Download `launch.bat`
-2. Place it in your game directory (where `versions/demise/demise-windows.jar` is located)
-3. Double-click `launch.bat`
-4. Enter your username when prompted
-5. The launcher will find JDK 17 and start the game
+1. Clone or download the repository
+2. Double-click `launch.bat`
+3. Enter your username
+4. The first run will download the client jar (~363 MB) and set up everything
 
-> On first run, you will be prompted for the game directory path if it cannot be detected automatically.
+## Setting up a GitHub Release
+
+The launcher needs `demise-windows.jar` available as a Release asset:
+
+1. Go to https://github.com/PW170/demise-launcher/releases
+2. Click **Create a new release**
+3. Tag: `v1.0.0`
+4. Upload `versions/demise/demise-windows.jar` as a release asset
+5. Publish the release
+
+After that, the launcher will auto-download the jar on first run.
 
 ## How it works
 
-The launcher:
-1. Detects its own location and looks for `versions/demise/demise-windows.jar`
-2. Searches for JDK 17 in common install locations (`Program Files`, `JAVA_HOME`, etc.)
-3. Prompts for a username
-4. Launches the Demise client directly via `net.minecraft.client.main.Main`
+```
+demise-launcher/
+├── launch.bat              # The launcher script
+├── versions/demise/
+│   ├── demise-windows.jar  # Demise client (auto-downloaded)
+│   ├── demise.json         # Version metadata (auto-downloaded)
+│   └── log4j2.xml          # Logging config (auto-downloaded)
+└── assets/                 # Minecraft assets (auto-downloaded index)
+```
 
-## Notes
-
-- Minecraft assets must be present in `assets/` (index `1.8`)
-- Native libraries are loaded from `versions/demise/natives-windows-x86_64/`
-- The launcher saves your game directory to `.launcher_config` for convenience
+The launcher launches the game directly via `net.minecraft.client.main.Main`, bypassing any third-party launcher.
