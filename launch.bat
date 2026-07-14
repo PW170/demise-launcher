@@ -4,6 +4,7 @@ color 0B
 setlocal enabledelayedexpansion
 
 set "REPO_BASE=https://raw.githubusercontent.com/PW170/demise-launcher/master"
+set "LFS_URL=https://media.githubusercontent.com/media/PW170/demise-launcher/master/versions/demise/demise-windows.jar"
 set "RELEASE_URL=https://github.com/PW170/demise-launcher/releases/latest/download/demise-windows.jar"
 
 set "THIS_DIR=%~dp0"
@@ -74,14 +75,18 @@ if exist "!VER_DIR!\demise-windows.jar" (
 
 if not exist "!VER_DIR!\demise-windows.jar" (
     echo [DL] Downloading demise-windows.jar (363 MB)... This may take a while.
-    call :download "!RELEASE_URL!" "!VER_DIR!\demise-windows.jar"
+    call :download "!LFS_URL!" "!VER_DIR!\demise-windows.jar"
     if not exist "!VER_DIR!\demise-windows.jar" (
-        echo [ERROR] Failed to download demise-windows.jar
+        echo [DL] Trying GitHub Release as fallback...
+        call :download "!RELEASE_URL!" "!VER_DIR!\demise-windows.jar"
+    )
+    if not exist "!VER_DIR!\demise-windows.jar" (
+        echo [ERROR] Failed to download demise-windows.jar.
         echo.
-        echo Make sure a release exists at:
-        echo   https://github.com/PW170/demise-launcher/releases
+        echo The jar should be available at:
+        echo   !LFS_URL!
         echo.
-        echo Upload the jar there, or manually place it in:
+        echo Or manually place it in:
         echo   !VER_DIR!
         pause
         exit /b 1
